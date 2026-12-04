@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Top Arenası - Çok Oyunculu</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0b1120;
+            color: #f8fafc;
+            overflow: hidden;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        .pad-btn:active, .pad-btn.active {
+            transform: scale(0.92);
+            background-color: rgba(56, 189, 248, 0.35);
+            border-color: #38bdf8;
+        }
+    </style>
+</head>
+<body class="w-screen h-screen flex flex-col bg-[#0b1120]">
+
+    <!-- Üst Bildirim Kutusu -->
+    <div id="toast" class="hidden fixed top-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl text-sm font-semibold shadow-xl border backdrop-blur-md"></div>
+
+    <!-- GİRİŞ / SUNUCUYA BAĞLANMA EKRANI -->
+    <div id="join-screen" class="fixed inset-0 z-40 flex items-center justify-center p-4 bg-[#0b1120]/95">
+        <div class="w-full max-w-md bg-slate-900 border border-slate-700/80 rounded-2xl p-6 sm:p-8 shadow-2xl">
+            <div class="text-center mb-6">
+                <span class="inline-block text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30 mb-2">
+                    Socket.IO Sahnesi
+                </span>
+                <h1 class="text-2xl sm:text-3xl font-extrabold text-white">Top Arenası</h1>
+                <p class="text-slate-400 text-xs sm:text-sm mt-1">
+                    Sunucuya bağlan, yuvarlak top olarak sahneye gir ve serbestçe gez.
+                </p>
+            </div>
+
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+                        Sunucu Adresi
+                    </label>
+                    <input id="server-url" type="text" placeholder="https://senin-sunucun.onrender.com"
+                        class="w-full bg-slate-950 border border-slate-700 focus:border-sky-400 rounded-xl px-4 py-2.5 text-sm font-mono text-sky-200 outline-none">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
+                        İsmin
+                    </label>
+                    <input id="player-name" type="text" maxlength="14" placeholder="Örn: Ali"
+                        class="w-full bg-slate-950 border border-slate-700 focus:border-sky-400 rounded-xl px-4 py-2.5 text-sm text-white outline-none">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-2">
+                        Top Rengi
+                    </label>
+                    <div id="color-list" class="flex items-center justify-between gap-2"></div>
+                </div>
+
+                <button id="btn-join" type="button"
+                    class="w-full mt-2 bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold py-3.5 px-4 rounded-xl shadow-lg shadow-sky-500/25 transition active:scale-[0.98]">
+                    SUNUCUYA GİR & TOPU OLUŞTUR
+                </button>
+            </div>
+
+            <div id="status-msg" class="hidden mt-4 text-center text-xs text-sky-300 font-medium"></div>
+        </div>
+    </div>
+
+    <!-- OYUN SAHNESİ EKRANI -->
+    <div id="arena-screen" class="hidden relative w-full h-full flex flex-col">
+        <!-- Üst Bilgi Çubuğu -->
+        <div class="h-14 px-4 bg-slate-900/90 border-b border-slate-800 flex items-center justify-between z-20 shrink-0">
+            <div class="flex items-center gap-3">
+                <span class="w-3 h-3 rounded-full bg-emerald-400 animate-pulse"></span>
+                <span class="text-xs sm:text-sm font-bold text-slate-200">
+                    Sahnedeki Toplar: <span id="player-count" class="text-sky-400 font-extrabold">1</span>
+                </span>
+            </div>
+
+            <div class="text-[11px] sm:text-xs text-slate-400 hidden sm:block">
+                Hareket: <strong class="text-slate-200">WASD</strong> veya <strong class="text-slate-200">Yön Tuşları</strong>
+            </div>
+
+            <button id="btn-leave" type="button"
+                class="bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300 text-xs font-bold px-3 py-1.5 rounded-lg transition">
+                Çıkış
+            </button>
+        </div>
+
+        <!-- Sahne Kanvası -->
+        <div class="relative flex-1 w-full overflow-hidden bg-[#070b14]">
+            <canvas id="game-canvas" class="block w-full h-full"></canvas>
+
+            <!-- Ekranda Yön Tuşları (Dokunmatik & Fare İçin) -->
+            <div class="fixed bottom-5 right-5 z-20 grid grid-cols-3 gap-2 w-36 h-36 sm:w-40 sm:h-40">
+                <div></div>
+                <button id="btn-up" type="button" aria-label="Yukarı"
+                    class="pad-btn bg-slate-900/85 border border-slate-600/80 rounded-xl flex items-center justify-center text-lg font-extrabold text-sky-300 shadow-lg">
+                    ▲
+                </button>
+                <div></div>
+
+                <button id="btn-left" type="button" aria-label="Sol"
+                    class="pad-btn bg-slate-900/85 border border-slate-600/80 rounded-xl flex items-center justify-center text-lg font-extrabold text-sky-300 shadow-lg">
+                    ◀
+                </button>
+                <button id="btn-down" type="button" aria-label="Aşağı"
+                    class="pad-btn bg-slate-900/85 border border-slate-600/80 rounded-xl flex items-center justify-center text-lg font-extrabold text-sky-300 shadow-lg">
+                    ▼
+                </button>
+                <button id="btn-right" type="button" aria-label="Sağ"
+                    class="pad-btn bg-slate-900/85 border border-slate-600/80 rounded-xl flex items-center justify-center text-lg font-extrabold text-sky-300 shadow-lg">
+                    ▶
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const COLORS = [
+            '#38bdf8', // Mavi
+            '#f43f5e', // Kırmızı/Pembe
+            '#4ade80', // Yeşil
+            '#facc15', // Sarı
+            '#c084fc', // Mor
+            '#fb923c'  // Turuncu
+        ];
+
+        let selectedColor = COLORS[0];
+        let socket = null;
+        let myId = null;
+        let arena = { width: 1200, height: 800 };
+        let players = [];
+
+        const input = {
+            up: false,
+            down: false,
+            left: false,
+            right: false
+        };
+
+        let lastSentInput = '';
+
+        function showToast(msg, type = 'info') {
+            const toast = document.getElementById('toast');
+            if (!toast) return;
+
+            const styles = {
+                info: 'bg-slate-900/95 border-sky-500/50 text-sky-200',
+                error: 'bg-rose-950/95 border-rose-500/60 text-rose-200',
+                success: 'bg-emerald-950/95 border-emerald-500/60 text-emerald-200'
+            };
+
+            toast.className = `fixed top-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl text-sm font-semibold shadow-xl border backdrop-blur-md ${styles[type] || styles.info}`;
+            toast.textContent = msg;
+            toast.classList.remove('hidden');
+
+            clearTimeout(showToast._timer);
+            showToast._timer = setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 3000);
+        }
+
+        function setStatus(text) {
+            const el = document.getElementById('status-msg');
+            if (!el) return;
+            if (text) {
+                el.textContent = text;
+                el.classList.remove('hidden');
+            } else {
+                el.textContent = '';
+                el.classList.add('hidden');
+            }
+        }
+
+        function getDefaultServerUrl() {
+            if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+                if (window.location.hostname) {
+                    return window.location.origin;
+                }
+            }
+            return 'http://localhost:3000';
+        }
+
+        function initColors() {
+            const container = document.getElementById('color-list');
+            if (!container) return;
+            container.innerHTML = '';
+
+            COLORS.forEach((hex, idx) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                const active = idx === 0;
+                btn.className = `w-9 h-9 rounded-full transition transform hover:scale-110 border-2 ${
+                    active ? 'border-white scale-110 ring-2 ring-sky-400' : 'border-transparent opacity-75'
+                }`;
+                btn.style.backgroundColor = hex;
+
+                btn.addEventListener('click', () => {
+                    selectedColor = hex;
+                    Array.from(container.children).forEach((el) => {
+                        el.className = 'w-9 h-9 rounded-full transition transform hover:scale-110 border-2 border-transparent opacity-75';
+                    });
+                    btn.className = 'w-9 h-9 rounded-full transition transform hover:scale-110 border-2 border-white scale-110 ring-2 ring-sky-400';
+                });
+
+                container.appendChild(btn);
+            });
+        }
+
+        function resizeCanvas() {
+            const canvas = document.getElementById('game-canvas');
+            if (!canvas) return;
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            const w = canvas.clientWidth || window.innerWidth;
+            const h = canvas.clientHeight || window.innerHeight;
+            canvas.width = Math.floor(w * dpr);
+            canvas.height = Math.floor(h * dpr);
+        }
+
+        function sendInputIfChanged() {
+            if (!socket || !socket.connected || !myId) return;
+            const serialized = JSON.stringify(input);
+            if (serialized !== lastSentInput) {
+                lastSentInput = serialized;
+                socket.emit('move_input', { ...input });
+            }
+        }
+
+        function setDirection(dir, pressed) {
+            input[dir] = Boolean(pressed);
+            sendInputIfChanged();
+        }
+
+        function connectAndJoin() {
+            if (typeof io === 'undefined') {
+                showToast('Socket.IO kütüphanesi yüklenemedi.', 'error');
+                return;
+            }
+
+            const urlInput = document.getElementById('server-url');
+            const nameInput = document.getElementById('player-name');
+
+            let serverUrl = ((urlInput?.value || getDefaultServerUrl()).trim()).replace(/\/+$/, '');
+            if (/^https?:\/\/[^/]+:3000$/i.test(serverUrl) && !/localhost|127\.0\.0\.1/i.test(serverUrl)) {
+                serverUrl = serverUrl.replace(/:3000$/i, '');
+                if (urlInput) urlInput.value = serverUrl;
+            }
+
+            const name = ((nameInput?.value || '').trim()) || 'Oyuncu';
+
+            if (socket) {
+                socket.removeAllListeners();
+                socket.disconnect();
+                socket = null;
+            }
+
+            setStatus('Sunucuya bağlanılıyor (ücretsiz sunucu uykudaysa 30 sn sürebilir)...');
+
+            const s = io(serverUrl, {
+                transports: ['polling', 'websocket'],
+                timeout: 25000
+            });
+            socket = s;
+
+            const failTimer = setTimeout(() => {
+                setStatus('');
+                showToast('Sunucuya bağlanılamadı. Adresi ve sunucu durumunu kontrol et.', 'error');
+            }, 26000);
+
+            s.on('connect', () => {
+                clearTimeout(failTimer);
+                setStatus('Sahneye ekleniyor...');
+                s.emit('join_game', { name, color: selectedColor });
+            });
+
+            s.on('joined_ok', (data) => {
+                myId = data.yourId;
+                if (data.arena) arena = data.arena;
+                players = Array.isArray(data.players) ? data.players : [];
+
+                setStatus('');
+                document.getElementById('join-screen')?.classList.add('hidden');
+                document.getElementById('arena-screen')?.classList.remove('hidden');
+                document.getElementById('player-count').textContent = String(players.length);
+
+                resizeCanvas();
+                showToast('Sahneye yuvarlak top olarak eklendin!', 'success');
+            });
+
+            s.on('players_update', (list) => {
+                players = Array.isArray(list) ? list : [];
+                const countEl = document.getElementById('player-count');
+                if (countEl) countEl.textContent = String(players.length);
+            });
+
+            s.on('connect_error', (err) => {
+                clearTimeout(failTimer);
+                setStatus('');
+                showToast(`Bağlantı hatası: ${err?.message || 'Sunucuya ulaşılamadı'}`, 'error');
+            });
+
+            s.on('disconnect', () => {
+                myId = null;
+                lastSentInput = '';
+                document.getElementById('arena-screen')?.classList.add('hidden');
+                document.getElementById('join-screen')?.classList.remove('hidden');
+            });
+        }
+
+        function leaveArena() {
+            input.up = false;
+            input.down = false;
+            input.left = false;
+            input.right = false;
+            lastSentInput = '';
+
+            if (socket) {
+                socket.disconnect();
+                socket = null;
+            }
+            myId = null;
+            players = [];
+
+            document.getElementById('arena-screen')?.classList.add('hidden');
+            document.getElementById('join-screen')?.classList.remove('hidden');
+        }
+
+        function renderLoop() {
+            const canvas = document.getElementById('game-canvas');
+            if (canvas) {
+                const ctx = canvas.getContext('2d');
+                if (ctx) {
+                    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+                    const viewW = canvas.width / dpr;
+                    const viewH = canvas.height / dpr;
+
+                    ctx.save();
+                    ctx.scale(dpr, dpr);
+                    ctx.clearRect(0, 0, viewW, viewH);
+
+                    // Sahneyi ekrana sığdırarak ortala
+                    const scale = Math.min((viewW - 24) / arena.width, (viewH - 24) / arena.height);
+                    const drawW = arena.width * scale;
+                    const drawH = arena.height * scale;
+                    const offsetX = (viewW - drawW) / 2;
+                    const offsetY = (viewH - drawH) / 2;
+
+                    ctx.translate(offsetX, offsetY);
+                    ctx.scale(scale, scale);
+
+                    // Sahne zemini
+                    ctx.fillStyle = '#0f172a';
+                    ctx.fillRect(0, 0, arena.width, arena.height);
+
+                    // Hafif ızgara çizgileri
+                    ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+                    ctx.lineWidth = 1;
+                    for (let x = 0; x <= arena.width; x += 60) {
+                        ctx.beginPath();
+                        ctx.moveTo(x, 0);
+                        ctx.lineTo(x, arena.height);
+                        ctx.stroke();
+                    }
+                    for (let y = 0; y <= arena.height; y += 60) {
+                        ctx.beginPath();
+                        ctx.moveTo(0, y);
+                        ctx.lineTo(arena.width, y);
+                        ctx.stroke();
+                    }
+
+                    // Sahne sınırı
+                    ctx.strokeStyle = '#38bdf8';
+                    ctx.lineWidth = 4;
+                    ctx.strokeRect(0, 0, arena.width, arena.height);
+
+                    // Yuvarlak topları çiz
+                    players.forEach((p) => {
+                        ctx.save();
+                        ctx.beginPath();
+                        ctx.arc(p.x, p.y, p.radius || 22, 0, Math.PI * 2);
+                        ctx.fillStyle = p.color || '#38bdf8';
+                        ctx.fill();
+
+                        if (p.id === myId) {
+                            ctx.lineWidth = 3.5;
+                            ctx.strokeStyle = '#ffffff';
+                            ctx.stroke();
+                        }
+
+                        // İsim etiketi
+                        ctx.font = 'bold 14px Inter, sans-serif';
+                        ctx.textAlign = 'center';
+                        ctx.fillStyle = '#f8fafc';
+                        ctx.fillText(p.id === myId ? `${p.name} (Sen)` : p.name, p.x, p.y - (p.radius || 22) - 10);
+                        ctx.restore();
+                    });
+
+                    ctx.restore();
+                }
+            }
+
+            requestAnimationFrame(renderLoop);
+        }
+
+        function bindEvents() {
+            const urlInput = document.getElementById('server-url');
+            if (urlInput && !urlInput.value) {
+                urlInput.value = getDefaultServerUrl();
+            }
+
+            document.getElementById('btn-join')?.addEventListener('click', connectAndJoin);
+            document.getElementById('btn-leave')?.addEventListener('click', leaveArena);
+
+            window.addEventListener('keydown', (e) => {
+                if (document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) {
+                    return;
+                }
+                if (e.code === 'ArrowUp' || e.code === 'KeyW') {
+                    e.preventDefault();
+                    setDirection('up', true);
+                }
+                if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+                    e.preventDefault();
+                    setDirection('down', true);
+                }
+                if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+                    e.preventDefault();
+                    setDirection('left', true);
+                }
+                if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+                    e.preventDefault();
+                    setDirection('right', true);
+                }
+            });
+
+            window.addEventListener('keyup', (e) => {
+                if (e.code === 'ArrowUp' || e.code === 'KeyW') setDirection('up', false);
+                if (e.code === 'ArrowDown' || e.code === 'KeyS') setDirection('down', false);
+                if (e.code === 'ArrowLeft' || e.code === 'KeyA') setDirection('left', false);
+                if (e.code === 'ArrowRight' || e.code === 'KeyD') setDirection('right', false);
+            });
+
+            const bindPad = (btnId, dir) => {
+                const btn = document.getElementById(btnId);
+                if (!btn) return;
+                const down = (ev) => {
+                    ev.preventDefault();
+                    btn.classList.add('active');
+                    setDirection(dir, true);
+                };
+                const up = (ev) => {
+                    ev.preventDefault();
+                    btn.classList.remove('active');
+                    setDirection(dir, false);
+                };
+                btn.addEventListener('touchstart', down, { passive: false });
+                btn.addEventListener('touchend', up, { passive: false });
+                btn.addEventListener('touchcancel', up, { passive: false });
+                btn.addEventListener('mousedown', down);
+                btn.addEventListener('mouseup', up);
+                btn.addEventListener('mouseleave', up);
+            };
+
+            bindPad('btn-up', 'up');
+            bindPad('btn-down', 'down');
+            bindPad('btn-left', 'left');
+            bindPad('btn-right', 'right');
+
+            window.addEventListener('resize', resizeCanvas);
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            initColors();
+            bindEvents();
+            resizeCanvas();
+            requestAnimationFrame(renderLoop);
+        });
+    </script>
+</body>
+</html>
