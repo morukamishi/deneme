@@ -3,185 +3,475 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Top Arenası - Çok Oyunculu</title>
+    <title>Mesajlaşma - Cihazda Kayıtlı</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
+        :root {
+            color-scheme: dark;
+        }
         body {
             font-family: 'Inter', sans-serif;
-            background-color: #0b1120;
-            color: #f8fafc;
+            background-color: #0b141a;
+            color: #e9edef;
             overflow: hidden;
-            touch-action: none;
             user-select: none;
-            -webkit-user-select: none;
         }
-        .pad-btn:active, .pad-btn.active {
-            transform: scale(0.92);
-            background-color: rgba(56, 189, 248, 0.35);
-            border-color: #38bdf8;
+        /* WhatsApp benzeri ince desenli arka plan */
+        .chat-bg {
+            background-color: #0b141a;
+            background-image:
+                radial-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 0),
+                radial-gradient(rgba(0, 168, 132, 0.04) 1px, transparent 0);
+            background-size: 28px 28px;
+            background-position: 0 0, 14px 14px;
+        }
+        /* Özel kaydırma çubuğu */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(134, 150, 160, 0.35);
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(134, 150, 160, 0.55);
         }
     </style>
 </head>
-<body class="w-screen h-screen flex flex-col bg-[#0b1120]">
+<body class="w-screen h-screen flex flex-col bg-[#0b141a] text-[#e9edef]">
 
-    <!-- Üst Bildirim Kutusu -->
-    <div id="toast" class="hidden fixed top-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl text-sm font-semibold shadow-xl border backdrop-blur-md"></div>
+    <!-- Bildirim Kutusu -->
+    <div id="toast" class="hidden fixed top-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold shadow-2xl border backdrop-blur-md transition-all"></div>
 
-    <!-- GİRİŞ / SUNUCUYA BAĞLANMA EKRANI -->
-    <div id="join-screen" class="fixed inset-0 z-40 flex items-center justify-center p-4 bg-[#0b1120]/95">
-        <div class="w-full max-w-md bg-slate-900 border border-slate-700/80 rounded-2xl p-6 sm:p-8 shadow-2xl">
-            <div class="text-center mb-6">
-                <span class="inline-block text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30 mb-2">
-                    Socket.IO Sahnesi
-                </span>
-                <h1 class="text-2xl sm:text-3xl font-extrabold text-white">Top Arenası</h1>
-                <p class="text-slate-400 text-xs sm:text-sm mt-1">
-                    Sunucuya bağlan, yuvarlak top olarak sahneye gir ve serbestçe gez.
+    <!-- ANA UYGULAMA KAPSAYICISI -->
+    <div class="flex-1 w-full h-full flex overflow-hidden">
+
+        <!-- SOL PANEL: SOHBET LİSTESİ & PROFİL/SUNUCU -->
+        <aside id="sidebar-panel" class="w-full md:w-[380px] lg:w-[420px] h-full bg-[#111b21] border-r border-[#222e35] flex flex-col shrink-0">
+
+            <!-- Üst Profil ve Aksiyon Çubuğu -->
+            <div class="h-16 px-4 bg-[#202c33] flex items-center justify-between shrink-0">
+                <button id="btn-profile-modal" type="button" class="flex items-center gap-3 text-left group min-w-0">
+                    <div id="my-avatar" class="w-10 h-10 rounded-full bg-[#00a884] text-[#111b21] font-extrabold flex items-center justify-center text-sm shrink-0 shadow">
+                        S
+                    </div>
+                    <div class="min-w-0">
+                        <div id="my-name-display" class="text-sm font-bold text-[#e9edef] truncate group-hover:text-[#00a884] transition">
+                            Ben
+                        </div>
+                        <div class="flex items-center gap-1.5 text-[11px] text-[#8696a0]">
+                            <span id="conn-dot" class="w-2 h-2 rounded-full bg-amber-400 inline-block"></span>
+                            <span id="conn-text">Cihaz Kasası Aktif</span>
+                        </div>
+                    </div>
+                </button>
+
+                <div class="flex items-center gap-1.5">
+                    <button id="btn-new-chat" type="button" title="Yeni Kişi / Sohbet"
+                        class="w-10 h-10 rounded-full hover:bg-[#374045] flex items-center justify-center text-[#aebac1] transition">
+                        <!-- Mesaj Ekle İkonu -->
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
+                        </svg>
+                    </button>
+                    <button id="btn-server-modal" type="button" title="Sunucu Bağlantısı"
+                        class="w-10 h-10 rounded-full hover:bg-[#374045] flex items-center justify-center text-[#aebac1] transition">
+                        <!-- Bağlantı / Ayar İkonu -->
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Arama Kutusu -->
+            <div class="p-2.5 bg-[#111b21] border-b border-[#222e35] shrink-0">
+                <div class="flex items-center gap-3 bg-[#202c33] rounded-xl px-3.5 py-2">
+                    <svg class="w-4 h-4 text-[#8696a0] shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 104.5 4.5a7.5 7.5 0 0012.15 12.15z"/>
+                    </svg>
+                    <input id="search-input" type="text" placeholder="Sohbet veya mesaj ara..."
+                        class="w-full bg-transparent text-sm text-[#e9edef] placeholder-[#8696a0] outline-none">
+                </div>
+            </div>
+
+            <!-- Cihazda Kayıt Bilgilendirme Şeridi -->
+            <div class="px-4 py-2 bg-[#182229] border-b border-[#222e35] flex items-center justify-between text-[11px] text-[#8696a0] shrink-0">
+                <span>Tüm mesajlar bu cihazda saklanır</span>
+                <span id="storage-badge" class="text-[#00a884] font-semibold">IndexedDB</span>
+            </div>
+
+            <!-- Sohbet Listesi -->
+            <div id="chat-list" class="flex-1 overflow-y-auto divide-y divide-[#222e35]/60"></div>
+        </aside>
+
+        <!-- SAĞ PANEL: AKTİF SOHBET EKRANI -->
+        <main id="chat-panel" class="hidden md:flex flex-1 h-full flex-col chat-bg relative">
+
+            <!-- Seçili Sohbet Yoksa Boş Karşılama Ekranı -->
+            <div id="empty-chat-state" class="flex-1 flex flex-col items-center justify-center p-6 text-center">
+                <div class="w-20 h-20 rounded-full bg-[#202c33] border border-[#2a3942] flex items-center justify-center text-[#00a884] mb-4 shadow-lg">
+                    <svg class="w-10 h-10" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/>
+                    </svg>
+                </div>
+                <h2 class="text-xl font-bold text-[#e9edef]">Cihaz Kayıtlı Mesajlaşma</h2>
+                <p class="text-sm text-[#8696a0] max-w-md mt-2">
+                    Sol listeden bir sohbet seçin veya <strong class="text-[#e9edef]">+</strong> butonuna basarak yeni bir kişi/oda oluşturun. Mesajlarınız cihazda kalıcı olarak saklanır.
                 </p>
             </div>
 
-            <div class="space-y-4">
-                <div>
-                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
-                        Sunucu Adresi
-                    </label>
-                    <input id="server-url" type="text" placeholder="https://senin-sunucun.onrender.com"
-                        class="w-full bg-slate-950 border border-slate-700 focus:border-sky-400 rounded-xl px-4 py-2.5 text-sm font-mono text-sky-200 outline-none">
+            <!-- Aktif Sohbet Görünümü -->
+            <div id="active-chat-view" class="hidden flex-1 flex flex-col h-full">
+
+                <!-- Sohbet Üst Başlığı -->
+                <header class="h-16 px-4 bg-[#202c33] border-b border-[#222e35] flex items-center justify-between shrink-0 z-10">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <button id="btn-back-mobile" type="button"
+                            class="md:hidden w-9 h-9 rounded-full hover:bg-[#374045] flex items-center justify-center text-[#aebac1]">
+                            ←
+                        </button>
+                        <div id="active-chat-avatar" class="w-10 h-10 rounded-full bg-[#00a884] text-[#111b21] font-extrabold flex items-center justify-center text-sm shrink-0">
+                            K
+                        </div>
+                        <div class="min-w-0">
+                            <div id="active-chat-title" class="text-sm sm:text-base font-bold text-[#e9edef] truncate">Sohbet</div>
+                            <div id="active-chat-sub" class="text-[11px] text-[#8696a0] truncate">Cihazda kayıtlı sohbet</div>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-1">
+                        <button id="btn-clear-chat" type="button" title="Bu Sohbetin Mesajlarını Sil"
+                            class="px-2.5 py-1.5 rounded-lg hover:bg-[#374045] text-xs font-semibold text-rose-300 transition">
+                            Sohbeti Temizle
+                        </button>
+                    </div>
+                </header>
+
+                <!-- Mesaj Akışı Alanı -->
+                <div id="messages-container" class="flex-1 overflow-y-auto px-4 sm:px-8 py-4 space-y-2.5"></div>
+
+                <!-- Hızlı Emoji Çubuğu -->
+                <div id="emoji-bar" class="hidden px-4 py-2 bg-[#182229] border-t border-[#222e35] flex items-center gap-2 overflow-x-auto shrink-0">
+                    <button type="button" class="emoji-item text-xl hover:scale-125 transition p-1">👍</button>
+                    <button type="button" class="emoji-item text-xl hover:scale-125 transition p-1">❤️</button>
+                    <button type="button" class="emoji-item text-xl hover:scale-125 transition p-1">😂</button>
+                    <button type="button" class="emoji-item text-xl hover:scale-125 transition p-1">🔥</button>
+                    <button type="button" class="emoji-item text-xl hover:scale-125 transition p-1">👏</button>
+                    <button type="button" class="emoji-item text-xl hover:scale-125 transition p-1">😮</button>
+                    <button type="button" class="emoji-item text-xl hover:scale-125 transition p-1">🙏</button>
+                    <button type="button" class="emoji-item text-xl hover:scale-125 transition p-1">✅</button>
                 </div>
 
-                <div>
-                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
-                        İsmin
-                    </label>
-                    <input id="player-name" type="text" maxlength="14" placeholder="Örn: Ali"
-                        class="w-full bg-slate-950 border border-slate-700 focus:border-sky-400 rounded-xl px-4 py-2.5 text-sm text-white outline-none">
-                </div>
+                <!-- Mesaj Yazma ve Gönderme Alanı -->
+                <form id="message-form" class="min-h-[62px] px-3 sm:px-4 py-2 bg-[#202c33] border-t border-[#222e35] flex items-center gap-2 shrink-0">
+                    <button id="btn-toggle-emoji" type="button" title="Emoji"
+                        class="w-10 h-10 rounded-full hover:bg-[#374045] flex items-center justify-center text-xl text-[#aebac1] shrink-0 transition">
+                        😊
+                    </button>
 
-                <div>
-                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-2">
-                        Top Rengi
-                    </label>
-                    <div id="color-list" class="flex items-center justify-between gap-2"></div>
-                </div>
+                    <input id="message-input" type="text" autocomplete="off" placeholder="Bir mesaj yazın"
+                        class="flex-1 bg-[#2a3942] text-[#e9edef] placeholder-[#8696a0] text-sm rounded-xl px-4 py-2.5 outline-none focus:ring-1 focus:ring-[#00a884]">
 
-                <button id="btn-join" type="button"
-                    class="w-full mt-2 bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold py-3.5 px-4 rounded-xl shadow-lg shadow-sky-500/25 transition active:scale-[0.98]">
-                    SUNUCUYA GİR & TOPU OLUŞTUR
-                </button>
+                    <button id="btn-send" type="submit" title="Gönder"
+                        class="w-11 h-11 rounded-full bg-[#00a884] hover:bg-[#06cf9c] text-[#111b21] font-extrabold flex items-center justify-center shrink-0 transition shadow">
+                        ➤
+                    </button>
+                </form>
+            </div>
+        </main>
+    </div>
+
+    <!-- YENİ SOHBET / KİŞİ EKLEME MODALI -->
+    <div id="new-chat-modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="w-full max-w-md bg-[#202c33] border border-[#2a3942] rounded-2xl p-6 shadow-2xl">
+            <h3 class="text-lg font-bold text-[#e9edef] mb-1">Yeni Sohbet / Kişi Oluştur</h3>
+            <p class="text-xs text-[#8696a0] mb-4">Kişi veya oda adı girerek cihazda kalıcı yeni bir sohbet başlat.</p>
+
+            <div class="space-y-3">
+                <div>
+                    <label class="block text-xs font-semibold text-[#aebac1] mb-1">Kişi veya Oda Adı</label>
+                    <input id="new-chat-name" type="text" maxlength="30" placeholder="Örn: Ahmet Yılmaz veya Genel Oda"
+                        class="w-full bg-[#111b21] border border-[#2a3942] focus:border-[#00a884] rounded-xl px-3.5 py-2.5 text-sm text-[#e9edef] outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-[#aebac1] mb-1">Oda Kodu (İsteğe Bağlı - Sunucu Eşleşmesi İçin)</label>
+                    <input id="new-chat-room" type="text" maxlength="24" placeholder="Örn: oda-123 (Boş bırakılırsa otomatik üretilir)"
+                        class="w-full bg-[#111b21] border border-[#2a3942] focus:border-[#00a884] rounded-xl px-3.5 py-2.5 text-sm font-mono text-[#e9edef] outline-none">
+                </div>
             </div>
 
-            <div id="status-msg" class="hidden mt-4 text-center text-xs text-sky-300 font-medium"></div>
+            <div class="mt-5 flex justify-end gap-2">
+                <button id="btn-cancel-new-chat" type="button"
+                    class="px-4 py-2 rounded-xl bg-[#111b21] hover:bg-[#182229] text-xs font-bold text-[#aebac1]">
+                    İptal
+                </button>
+                <button id="btn-create-new-chat" type="button"
+                    class="px-4 py-2 rounded-xl bg-[#00a884] hover:bg-[#06cf9c] text-xs font-extrabold text-[#111b21]">
+                    Sohbeti Aç
+                </button>
+            </div>
         </div>
     </div>
 
-    <!-- OYUN SAHNESİ EKRANI -->
-    <div id="arena-screen" class="hidden relative w-full h-full flex flex-col">
-        <!-- Üst Bilgi Çubuğu -->
-        <div class="h-14 px-4 bg-slate-900/90 border-b border-slate-800 flex items-center justify-between z-20 shrink-0">
-            <div class="flex items-center gap-3">
-                <span class="w-3 h-3 rounded-full bg-emerald-400 animate-pulse"></span>
-                <span class="text-xs sm:text-sm font-bold text-slate-200">
-                    Sahnedeki Toplar: <span id="player-count" class="text-sky-400 font-extrabold">1</span>
-                </span>
+    <!-- PROFİL DÜZENLEME MODALI -->
+    <div id="profile-modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="w-full max-w-md bg-[#202c33] border border-[#2a3942] rounded-2xl p-6 shadow-2xl">
+            <h3 class="text-lg font-bold text-[#e9edef] mb-1">Profil Bilgilerin</h3>
+            <p class="text-xs text-[#8696a0] mb-4">Adın bu cihazda saklanır ve gönderdiğin mesajlarda görünür.</p>
+
+            <div>
+                <label class="block text-xs font-semibold text-[#aebac1] mb-1">Görünen Adın</label>
+                <input id="profile-name-input" type="text" maxlength="24" placeholder="Adın"
+                    class="w-full bg-[#111b21] border border-[#2a3942] focus:border-[#00a884] rounded-xl px-3.5 py-2.5 text-sm text-[#e9edef] outline-none">
             </div>
 
-            <div class="text-[11px] sm:text-xs text-slate-400 hidden sm:block">
-                Hareket: <strong class="text-slate-200">WASD</strong> veya <strong class="text-slate-200">Yön Tuşları</strong>
+            <div class="mt-5 flex justify-end gap-2">
+                <button id="btn-cancel-profile" type="button"
+                    class="px-4 py-2 rounded-xl bg-[#111b21] hover:bg-[#182229] text-xs font-bold text-[#aebac1]">
+                    İptal
+                </button>
+                <button id="btn-save-profile" type="button"
+                    class="px-4 py-2 rounded-xl bg-[#00a884] hover:bg-[#06cf9c] text-xs font-extrabold text-[#111b21]">
+                    Kaydet
+                </button>
             </div>
-
-            <button id="btn-leave" type="button"
-                class="bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300 text-xs font-bold px-3 py-1.5 rounded-lg transition">
-                Çıkış
-            </button>
         </div>
+    </div>
 
-        <!-- Sahne Kanvası -->
-        <div class="relative flex-1 w-full overflow-hidden bg-[#070b14]">
-            <canvas id="game-canvas" class="block w-full h-full"></canvas>
+    <!-- SUNUCU BAĞLANTISI MODALI -->
+    <div id="server-modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="w-full max-w-md bg-[#202c33] border border-[#2a3942] rounded-2xl p-6 shadow-2xl">
+            <h3 class="text-lg font-bold text-[#e9edef] mb-1">Canlı Sunucu Bağlantısı</h3>
+            <p class="text-xs text-[#8696a0] mb-4">
+                İnternet/sunucu bağlantısı varsa diğer cihazlarla gerçek zamanlı mesajlaşabilirsin; bağlantı olmasa da cihazdaki kayıtlı mesajlar durur.
+            </p>
 
-            <!-- Ekranda Yön Tuşları (Dokunmatik & Fare İçin) -->
-            <div class="fixed bottom-5 right-5 z-20 grid grid-cols-3 gap-2 w-36 h-36 sm:w-40 sm:h-40">
-                <div></div>
-                <button id="btn-up" type="button" aria-label="Yukarı"
-                    class="pad-btn bg-slate-900/85 border border-slate-600/80 rounded-xl flex items-center justify-center text-lg font-extrabold text-sky-300 shadow-lg">
-                    ▲
-                </button>
-                <div></div>
+            <div>
+                <label class="block text-xs font-semibold text-[#aebac1] mb-1">Sunucu Adresi</label>
+                <input id="server-url-input" type="text" placeholder="https://senin-sunucun.onrender.com"
+                    class="w-full bg-[#111b21] border border-[#2a3942] focus:border-[#00a884] rounded-xl px-3.5 py-2.5 text-sm font-mono text-[#e9edef] outline-none">
+            </div>
 
-                <button id="btn-left" type="button" aria-label="Sol"
-                    class="pad-btn bg-slate-900/85 border border-slate-600/80 rounded-xl flex items-center justify-center text-lg font-extrabold text-sky-300 shadow-lg">
-                    ◀
+            <div class="mt-5 flex flex-wrap justify-between gap-2">
+                <button id="btn-disconnect-server" type="button"
+                    class="px-3.5 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-xs font-bold text-rose-300">
+                    Bağlantıyı Kes
                 </button>
-                <button id="btn-down" type="button" aria-label="Aşağı"
-                    class="pad-btn bg-slate-900/85 border border-slate-600/80 rounded-xl flex items-center justify-center text-lg font-extrabold text-sky-300 shadow-lg">
-                    ▼
-                </button>
-                <button id="btn-right" type="button" aria-label="Sağ"
-                    class="pad-btn bg-slate-900/85 border border-slate-600/80 rounded-xl flex items-center justify-center text-lg font-extrabold text-sky-300 shadow-lg">
-                    ▶
-                </button>
+                <div class="flex gap-2">
+                    <button id="btn-cancel-server" type="button"
+                        class="px-4 py-2 rounded-xl bg-[#111b21] hover:bg-[#182229] text-xs font-bold text-[#aebac1]">
+                        Kapat
+                    </button>
+                    <button id="btn-connect-server" type="button"
+                        class="px-4 py-2 rounded-xl bg-[#00a884] hover:bg-[#06cf9c] text-xs font-extrabold text-[#111b21]">
+                        Bağlan
+                    </button>
+                </div>
             </div>
         </div>
     </div>
 
     <script>
-        const COLORS = [
-            '#38bdf8', // Mavi
-            '#f43f5e', // Kırmızı/Pembe
-            '#4ade80', // Yeşil
-            '#facc15', // Sarı
-            '#c084fc', // Mor
-            '#fb923c'  // Turuncu
-        ];
+        // =========================================================================
+        // 1. CİHAZDA KALICI SAKLAMA KATMANI (IndexedDB + Memory Fallback)
+        // =========================================================================
+        const DB_NAME = 'WhatsAppCihazKasasiDB';
+        const DB_VERSION = 1;
+        const STORE_CHATS = 'chats';
+        const STORE_MESSAGES = 'messages';
+        const STORE_META = 'meta';
 
-        let selectedColor = COLORS[0];
-        let socket = null;
-        let myId = null;
-        let arena = { width: 1200, height: 800 };
-        let players = [];
-
-        const input = {
-            up: false,
-            down: false,
-            left: false,
-            right: false
+        let dbInstance = null;
+        const memoryStore = {
+            chats: new Map(),
+            messages: new Map(), // chatId -> array of msg
+            meta: new Map()
         };
 
-        let lastSentInput = '';
-
-        function showToast(msg, type = 'info') {
-            const toast = document.getElementById('toast');
-            if (!toast) return;
-
-            const styles = {
-                info: 'bg-slate-900/95 border-sky-500/50 text-sky-200',
-                error: 'bg-rose-950/95 border-rose-500/60 text-rose-200',
-                success: 'bg-emerald-950/95 border-emerald-500/60 text-emerald-200'
-            };
-
-            toast.className = `fixed top-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl text-sm font-semibold shadow-xl border backdrop-blur-md ${styles[type] || styles.info}`;
-            toast.textContent = msg;
-            toast.classList.remove('hidden');
-
-            clearTimeout(showToast._timer);
-            showToast._timer = setTimeout(() => {
-                toast.classList.add('hidden');
-            }, 3000);
+        function openDeviceDatabase() {
+            return new Promise((resolve) => {
+                if (!('indexedDB' in window)) {
+                    resolve(null);
+                    return;
+                }
+                try {
+                    const req = indexedDB.open(DB_NAME, DB_VERSION);
+                    req.onupgradeneeded = (event) => {
+                        const db = event.target.result;
+                        if (!db.objectStoreNames.contains(STORE_CHATS)) {
+                            db.createObjectStore(STORE_CHATS, { keyPath: 'id' });
+                        }
+                        if (!db.objectStoreNames.contains(STORE_MESSAGES)) {
+                            const msgStore = db.createObjectStore(STORE_MESSAGES, { keyPath: 'id' });
+                            msgStore.createIndex('by_chat', 'chatId', { unique: false });
+                        }
+                        if (!db.objectStoreNames.contains(STORE_META)) {
+                            db.createObjectStore(STORE_META, { keyPath: 'key' });
+                        }
+                    };
+                    req.onsuccess = () => resolve(req.result);
+                    req.onerror = () => resolve(null);
+                } catch (_) {
+                    resolve(null);
+                }
+            });
         }
 
-        function setStatus(text) {
-            const el = document.getElementById('status-msg');
-            if (!el) return;
-            if (text) {
-                el.textContent = text;
-                el.classList.remove('hidden');
-            } else {
-                el.textContent = '';
-                el.classList.add('hidden');
+        function saveChatToDevice(chat) {
+            memoryStore.chats.set(chat.id, { ...chat });
+            if (!dbInstance) return Promise.resolve();
+            return new Promise((resolve) => {
+                try {
+                    const tx = dbInstance.transaction(STORE_CHATS, 'readwrite');
+                    tx.objectStore(STORE_CHATS).put(chat);
+                    tx.oncomplete = () => resolve();
+                    tx.onerror = () => resolve();
+                } catch (_) {
+                    resolve();
+                }
+            });
+        }
+
+        function saveMessageToDevice(msg) {
+            const list = memoryStore.messages.get(msg.chatId) || [];
+            if (!list.some((m) => m.id === msg.id)) {
+                list.push({ ...msg });
+                list.sort((a, b) => a.timestamp - b.timestamp);
+                memoryStore.messages.set(msg.chatId, list);
             }
+            if (!dbInstance) return Promise.resolve();
+            return new Promise((resolve) => {
+                try {
+                    const tx = dbInstance.transaction(STORE_MESSAGES, 'readwrite');
+                    tx.objectStore(STORE_MESSAGES).put(msg);
+                    tx.oncomplete = () => resolve();
+                    tx.onerror = () => resolve();
+                } catch (_) {
+                    resolve();
+                }
+            });
         }
+
+        function clearChatMessagesOnDevice(chatId) {
+            memoryStore.messages.set(chatId, []);
+            if (!dbInstance) return Promise.resolve();
+            return new Promise((resolve) => {
+                try {
+                    const tx = dbInstance.transaction(STORE_MESSAGES, 'readwrite');
+                    const store = tx.objectStore(STORE_MESSAGES);
+                    const idx = store.index('by_chat');
+                    const req = idx.openCursor(IDBKeyRange.only(chatId));
+                    req.onsuccess = (e) => {
+                        const cursor = e.target.result;
+                        if (cursor) {
+                            cursor.delete();
+                            cursor.continue();
+                        }
+                    };
+                    tx.oncomplete = () => resolve();
+                    tx.onerror = () => resolve();
+                } catch (_) {
+                    resolve();
+                }
+            });
+        }
+
+        function saveMetaToDevice(key, value) {
+            memoryStore.meta.set(key, value);
+            if (!dbInstance) return Promise.resolve();
+            return new Promise((resolve) => {
+                try {
+                    const tx = dbInstance.transaction(STORE_META, 'readwrite');
+                    tx.objectStore(STORE_META).put({ key, value });
+                    tx.oncomplete = () => resolve();
+                    tx.onerror = () => resolve();
+                } catch (_) {
+                    resolve();
+                }
+            });
+        }
+
+        function loadAllFromDevice() {
+            return new Promise((resolve) => {
+                if (!dbInstance) {
+                    resolve({
+                        chats: Array.from(memoryStore.chats.values()),
+                        messagesByChat: memoryStore.messages,
+                        meta: memoryStore.meta
+                    });
+                    return;
+                }
+                try {
+                    const chats = [];
+                    const messagesByChat = new Map();
+                    const meta = new Map();
+
+                    const tx = dbInstance.transaction([STORE_CHATS, STORE_MESSAGES, STORE_META], 'readonly');
+
+                    tx.objectStore(STORE_CHATS).getAll().onsuccess = (e) => {
+                        (e.target.result || []).forEach((c) => {
+                            chats.push(c);
+                            memoryStore.chats.set(c.id, c);
+                        });
+                    };
+
+                    tx.objectStore(STORE_MESSAGES).getAll().onsuccess = (e) => {
+                        (e.target.result || []).forEach((m) => {
+                            const arr = messagesByChat.get(m.chatId) || [];
+                            arr.push(m);
+                            messagesByChat.set(m.chatId, arr);
+                        });
+                        messagesByChat.forEach((arr, key) => {
+                            arr.sort((a, b) => a.timestamp - b.timestamp);
+                            memoryStore.messages.set(key, arr);
+                        });
+                    };
+
+                    tx.objectStore(STORE_META).getAll().onsuccess = (e) => {
+                        (e.target.result || []).forEach((item) => {
+                            meta.set(item.key, item.value);
+                            memoryStore.meta.set(item.key, item.value);
+                        });
+                    };
+
+                    tx.oncomplete = () => resolve({ chats, messagesByChat, meta });
+                    tx.onerror = () => resolve({
+                        chats: Array.from(memoryStore.chats.values()),
+                        messagesByChat: memoryStore.messages,
+                        meta: memoryStore.meta
+                    });
+                } catch (_) {
+                    resolve({
+                        chats: Array.from(memoryStore.chats.values()),
+                        messagesByChat: memoryStore.messages,
+                        meta: memoryStore.meta
+                    });
+                }
+            });
+        }
+
+        // =========================================================================
+        // 2. UYGULAMA DURUMU & YARDIMCILAR
+        // =========================================================================
+        let state = {
+            myName: 'Ben',
+            serverUrl: '',
+            activeChatId: null,
+            searchQuery: '',
+            chats: [],
+            messagesByChat: new Map()
+        };
+
+        let socket = null;
+        let isConnectedToServer = false;
 
         function getDefaultServerUrl() {
             if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
@@ -192,72 +482,408 @@
             return 'http://localhost:3000';
         }
 
-        function initColors() {
-            const container = document.getElementById('color-list');
-            if (!container) return;
-            container.innerHTML = '';
+        function showToast(message, type = 'info') {
+            const toast = document.getElementById('toast');
+            if (!toast) return;
+            const palette = {
+                info: 'bg-[#202c33] border-[#00a884]/60 text-[#e9edef]',
+                success: 'bg-[#005c4b] border-[#00a884] text-white',
+                error: 'bg-rose-950 border-rose-500/70 text-rose-100'
+            };
+            toast.className = `fixed top-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold shadow-2xl border backdrop-blur-md ${palette[type] || palette.info}`;
+            toast.textContent = message;
+            toast.classList.remove('hidden');
 
-            COLORS.forEach((hex, idx) => {
-                const btn = document.createElement('button');
-                btn.type = 'button';
-                const active = idx === 0;
-                btn.className = `w-9 h-9 rounded-full transition transform hover:scale-110 border-2 ${
-                    active ? 'border-white scale-110 ring-2 ring-sky-400' : 'border-transparent opacity-75'
-                }`;
-                btn.style.backgroundColor = hex;
-
-                btn.addEventListener('click', () => {
-                    selectedColor = hex;
-                    Array.from(container.children).forEach((el) => {
-                        el.className = 'w-9 h-9 rounded-full transition transform hover:scale-110 border-2 border-transparent opacity-75';
-                    });
-                    btn.className = 'w-9 h-9 rounded-full transition transform hover:scale-110 border-2 border-white scale-110 ring-2 ring-sky-400';
-                });
-
-                container.appendChild(btn);
-            });
+            clearTimeout(showToast._timer);
+            showToast._timer = setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 2800);
         }
 
-        function resizeCanvas() {
-            const canvas = document.getElementById('game-canvas');
-            if (!canvas) return;
-            const dpr = Math.min(window.devicePixelRatio || 1, 2);
-            const w = canvas.clientWidth || window.innerWidth;
-            const h = canvas.clientHeight || window.innerHeight;
-            canvas.width = Math.floor(w * dpr);
-            canvas.height = Math.floor(h * dpr);
+        function formatTime(ts) {
+            const d = new Date(ts || Date.now());
+            return d.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
         }
 
-        function sendInputIfChanged() {
-            if (!socket || !socket.connected || !myId) return;
-            const serialized = JSON.stringify(input);
-            if (serialized !== lastSentInput) {
-                lastSentInput = serialized;
-                socket.emit('move_input', { ...input });
+        function getInitials(name) {
+            const clean = String(name || 'S').trim();
+            return clean ? clean.charAt(0).toUpperCase() : 'S';
+        }
+
+        function pickAvatarColor(seed) {
+            const colors = ['#00a884', '#53bdeb', '#f59e0b', '#ec4899', '#8b5cf6', '#10b981'];
+            let hash = 0;
+            const str = String(seed || 'chat');
+            for (let i = 0; i < str.length; i++) {
+                hash = str.charCodeAt(i) + ((hash << 5) - hash);
+            }
+            return colors[Math.abs(hash) % colors.length];
+        }
+
+        function updateConnectionBadge() {
+            const dot = document.getElementById('conn-dot');
+            const text = document.getElementById('conn-text');
+            if (!dot || !text) return;
+
+            if (isConnectedToServer) {
+                dot.className = 'w-2 h-2 rounded-full bg-[#00a884] inline-block';
+                text.textContent = 'Sunucuya Bağlı · Cihazda Kayıtlı';
+            } else {
+                dot.className = 'w-2 h-2 rounded-full bg-amber-400 inline-block';
+                text.textContent = 'Cihaz Kasası · Çevrimdışı/Hazır';
             }
         }
 
-        function setDirection(dir, pressed) {
-            input[dir] = Boolean(pressed);
-            sendInputIfChanged();
+        function updateProfileUI() {
+            const nameEl = document.getElementById('my-name-display');
+            const avatarEl = document.getElementById('my-avatar');
+            if (nameEl) nameEl.textContent = state.myName;
+            if (avatarEl) avatarEl.textContent = getInitials(state.myName);
         }
 
-        function connectAndJoin() {
+        // =========================================================================
+        // 3. SOHBET VE MESAJ YÖNETİMİ
+        // =========================================================================
+        async function ensureDefaultChats() {
+            if (state.chats.length > 0) return;
+
+            const welcomeChat = {
+                id: 'chat_genel',
+                title: 'Genel Sohbet Odası',
+                roomCode: 'genel-oda',
+                avatarColor: '#00a884',
+                lastMessage: 'Mesajlar bu cihazda kalıcı olarak saklanır.',
+                lastTimestamp: Date.now() - 60000
+            };
+
+            const personalNoteChat = {
+                id: 'chat_notlarim',
+                title: 'Notlarım (Cihaz Kasası)',
+                roomCode: 'notlarim-kasa',
+                avatarColor: '#53bdeb',
+                lastMessage: 'Kendi notlarını ve hatırlatmalarını buraya yazabilirsin.',
+                lastTimestamp: Date.now() - 30000
+            };
+
+            state.chats = [welcomeChat, personalNoteChat];
+            await saveChatToDevice(welcomeChat);
+            await saveChatToDevice(personalNoteChat);
+
+            const m1 = {
+                id: 'msg_init_1',
+                chatId: welcomeChat.id,
+                senderName: 'Sistem',
+                senderId: 'system',
+                text: 'Hoş geldin! Yazdığın mesajlar bu cihazda kayıtlı kalır. İstersen sağ üstteki ayar ikonundan sunucuya bağlanıp diğer cihazlarla anlık sohbet edebilirsin.',
+                timestamp: Date.now() - 60000,
+                status: 'read'
+            };
+
+            const m2 = {
+                id: 'msg_init_2',
+                chatId: personalNoteChat.id,
+                senderName: 'Sistem',
+                senderId: 'system',
+                text: 'Burası senin kişisel cihaz not defterin gibi çalışır; sayfa kapansa bile mesajların silinmez.',
+                timestamp: Date.now() - 30000,
+                status: 'read'
+            };
+
+            state.messagesByChat.set(welcomeChat.id, [m1]);
+            state.messagesByChat.set(personalNoteChat.id, [m2]);
+            await saveMessageToDevice(m1);
+            await saveMessageToDevice(m2);
+        }
+
+        function getSortedChats() {
+            const q = state.searchQuery.trim().toLowerCase();
+            return [...state.chats]
+                .filter((c) => {
+                    if (!q) return true;
+                    const msgs = state.messagesByChat.get(c.id) || [];
+                    const matchTitle = c.title.toLowerCase().includes(q);
+                    const matchMsg = msgs.some((m) => String(m.text || '').toLowerCase().includes(q));
+                    return matchTitle || matchMsg;
+                })
+                .sort((a, b) => (b.lastTimestamp || 0) - (a.lastTimestamp || 0));
+        }
+
+        function renderChatList() {
+            const listEl = document.getElementById('chat-list');
+            if (!listEl) return;
+
+            const chats = getSortedChats();
+            if (chats.length === 0) {
+                listEl.innerHTML = `
+                    <div class="p-8 text-center text-xs text-[#8696a0]">
+                        Aramayla eşleşen sohbet bulunamadı.
+                    </div>`;
+                return;
+            }
+
+            listEl.innerHTML = '';
+            chats.forEach((chat) => {
+                const isActive = chat.id === state.activeChatId;
+                const item = document.createElement('button');
+                item.type = 'button';
+                item.className = `w-full px-4 py-3 flex items-center gap-3 text-left transition ${
+                    isActive ? 'bg-[#2a3942]' : 'hover:bg-[#202c33]'
+                }`;
+
+                const avatar = document.createElement('div');
+                avatar.className = 'w-12 h-12 rounded-full font-extrabold text-[#111b21] flex items-center justify-center text-base shrink-0';
+                avatar.style.backgroundColor = chat.avatarColor || '#00a884';
+                avatar.textContent = getInitials(chat.title);
+
+                const info = document.createElement('div');
+                info.className = 'flex-1 min-w-0';
+
+                const topRow = document.createElement('div');
+                topRow.className = 'flex items-center justify-between gap-2';
+
+                const titleSpan = document.createElement('span');
+                titleSpan.className = 'text-sm font-bold text-[#e9edef] truncate';
+                titleSpan.textContent = chat.title;
+
+                const timeSpan = document.createElement('span');
+                timeSpan.className = 'text-[11px] text-[#8696a0] shrink-0';
+                timeSpan.textContent = formatTime(chat.lastTimestamp);
+
+                topRow.appendChild(titleSpan);
+                topRow.appendChild(timeSpan);
+
+                const previewRow = document.createElement('div');
+                previewRow.className = 'text-xs text-[#8696a0] truncate mt-0.5';
+                previewRow.textContent = chat.lastMessage || 'Henüz mesaj yok';
+
+                info.appendChild(topRow);
+                info.appendChild(previewRow);
+
+                item.appendChild(avatar);
+                item.appendChild(info);
+
+                item.addEventListener('click', () => {
+                    selectChat(chat.id);
+                });
+
+                listEl.appendChild(item);
+            });
+        }
+
+        function renderActiveChatMessages() {
+            const emptyState = document.getElementById('empty-chat-state');
+            const activeView = document.getElementById('active-chat-view');
+            const container = document.getElementById('messages-container');
+
+            const chat = state.chats.find((c) => c.id === state.activeChatId);
+            if (!chat) {
+                emptyState?.classList.remove('hidden');
+                activeView?.classList.add('hidden');
+                return;
+            }
+
+            emptyState?.classList.add('hidden');
+            activeView?.classList.remove('hidden');
+            activeView?.classList.add('flex');
+
+            const avatarEl = document.getElementById('active-chat-avatar');
+            const titleEl = document.getElementById('active-chat-title');
+            const subEl = document.getElementById('active-chat-sub');
+
+            if (avatarEl) {
+                avatarEl.style.backgroundColor = chat.avatarColor || '#00a884';
+                avatarEl.textContent = getInitials(chat.title);
+            }
+            if (titleEl) titleEl.textContent = chat.title;
+            if (subEl) {
+                subEl.textContent = `Oda: ${chat.roomCode || chat.id} · Cihazda kayıtlı`;
+            }
+
+            if (!container) return;
+            container.innerHTML = '';
+
+            const msgs = state.messagesByChat.get(chat.id) || [];
+            if (msgs.length === 0) {
+                container.innerHTML = `
+                    <div class="my-auto text-center py-10">
+                        <span class="inline-block px-3 py-1.5 rounded-lg bg-[#182229] text-xs text-[#8696a0]">
+                            Bu sohbetteki mesajlar cihazda saklanır. İlk mesajı gönder!
+                        </span>
+                    </div>`;
+                return;
+            }
+
+            const mySocketId = socket?.id || 'local_user';
+
+            msgs.forEach((m) => {
+                const isSystem = m.senderId === 'system';
+                const isMine = !isSystem && (m.senderId === 'local_user' || (socket && m.senderId === socket.id) || m.senderName === state.myName && m.fromSelf);
+
+                if (isSystem) {
+                    const sysBox = document.createElement('div');
+                    sysBox.className = 'flex justify-center my-2';
+                    const pill = document.createElement('div');
+                    pill.className = 'max-w-md px-3.5 py-1.5 rounded-xl bg-[#182229]/95 border border-[#222e35] text-[11px] text-[#aebac1] text-center';
+                    pill.textContent = m.text;
+                    sysBox.appendChild(pill);
+                    container.appendChild(sysBox);
+                    return;
+                }
+
+                const row = document.createElement('div');
+                row.className = `flex ${isMine ? 'justify-end' : 'justify-start'}`;
+
+                const bubble = document.createElement('div');
+                bubble.className = `max-w-[82%] sm:max-w-[65%] rounded-2xl px-3.5 py-2 shadow-sm relative ${
+                    isMine
+                        ? 'bg-[#005c4b] text-[#e9edef] rounded-tr-sm'
+                        : 'bg-[#202c33] text-[#e9edef] rounded-tl-sm'
+                }`;
+
+                if (!isMine && m.senderName) {
+                    const senderLabel = document.createElement('div');
+                    senderLabel.className = 'text-[11px] font-bold text-[#53bdeb] mb-0.5';
+                    senderLabel.textContent = m.senderName;
+                    bubble.appendChild(senderLabel);
+                }
+
+                const textEl = document.createElement('div');
+                textEl.className = 'text-sm whitespace-pre-wrap break-words leading-relaxed';
+                textEl.textContent = m.text;
+                bubble.appendChild(textEl);
+
+                const metaEl = document.createElement('div');
+                metaEl.className = 'flex items-center justify-end gap-1 mt-1 text-[10px] text-[#e9edef]/70';
+                const tick = isMine ? ' ✓✓' : '';
+                metaEl.textContent = `${formatTime(m.timestamp)}${tick}`;
+                bubble.appendChild(metaEl);
+
+                row.appendChild(bubble);
+                container.appendChild(row);
+            });
+
+            container.scrollTop = container.scrollHeight;
+        }
+
+        function selectChat(chatId) {
+            state.activeChatId = chatId;
+            saveMetaToDevice('activeChatId', chatId);
+            renderChatList();
+            renderActiveChatMessages();
+
+            // Mobil görünümde sohbet panelini aç
+            const sidebar = document.getElementById('sidebar-panel');
+            const chatPanel = document.getElementById('chat-panel');
+            if (window.innerWidth < 768) {
+                sidebar?.classList.add('hidden');
+                chatPanel?.classList.remove('hidden');
+                chatPanel?.classList.add('flex');
+            }
+
+            if (socket && socket.connected) {
+                const chat = state.chats.find((c) => c.id === chatId);
+                if (chat?.roomCode) {
+                    socket.emit('join_room', { roomCode: chat.roomCode, senderName: state.myName });
+                }
+            }
+        }
+
+        async function sendMessage(text) {
+            const cleanText = String(text || '').trim();
+            if (!cleanText) return;
+
+            const chat = state.chats.find((c) => c.id === state.activeChatId);
+            if (!chat) {
+                showToast('Önce bir sohbet seçin.', 'error');
+                return;
+            }
+
+            const now = Date.now();
+            const msgId = `msg_${now}_${Math.random().toString(36).slice(2, 8)}`;
+
+            const msg = {
+                id: msgId,
+                chatId: chat.id,
+                roomCode: chat.roomCode || chat.id,
+                senderId: socket && socket.connected ? socket.id : 'local_user',
+                senderName: state.myName,
+                fromSelf: true,
+                text: cleanText,
+                timestamp: now,
+                status: 'sent'
+            };
+
+            chat.lastMessage = cleanText;
+            chat.lastTimestamp = now;
+
+            await saveMessageToDevice(msg);
+            await saveChatToDevice(chat);
+
+            renderChatList();
+            renderActiveChatMessages();
+
+            if (socket && socket.connected) {
+                socket.emit('chat_message', {
+                    id: msg.id,
+                    roomCode: chat.roomCode || chat.id,
+                    senderName: state.myName,
+                    text: cleanText,
+                    timestamp: now
+                });
+            }
+        }
+
+        async function createNewChat(title, roomCodeInput) {
+            const cleanTitle = String(title || '').trim();
+            if (!cleanTitle) {
+                showToast('Lütfen bir kişi veya oda adı girin.', 'error');
+                return;
+            }
+
+            const slugCode = String(roomCodeInput || '')
+                .trim()
+                .toLowerCase()
+                .replace(/[^a-z0-9-_]/g, '') || `oda_${Date.now().toString(36)}`;
+
+            const id = `chat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+            const now = Date.now();
+
+            const newChat = {
+                id,
+                title: cleanTitle,
+                roomCode: slugCode,
+                avatarColor: pickAvatarColor(id),
+                lastMessage: 'Sohbet oluşturuldu (cihazda kayıtlı)',
+                lastTimestamp: now
+            };
+
+            state.chats.push(newChat);
+            state.messagesByChat.set(id, []);
+
+            await saveChatToDevice(newChat);
+            selectChat(id);
+            showToast(`"${cleanTitle}" sohbeti oluşturuldu ve cihazda saklandı.`, 'success');
+        }
+
+        // =========================================================================
+        // 4. SUNUCU BAĞLANTISI (OPSİYONEL CANLI MESAJLAŞMA)
+        // =========================================================================
+        function connectServer(customUrl) {
             if (typeof io === 'undefined') {
                 showToast('Socket.IO kütüphanesi yüklenemedi.', 'error');
                 return;
             }
 
-            const urlInput = document.getElementById('server-url');
-            const nameInput = document.getElementById('player-name');
-
-            let serverUrl = ((urlInput?.value || getDefaultServerUrl()).trim()).replace(/\/+$/, '');
-            if (/^https?:\/\/[^/]+:3000$/i.test(serverUrl) && !/localhost|127\.0\.0\.1/i.test(serverUrl)) {
-                serverUrl = serverUrl.replace(/:3000$/i, '');
-                if (urlInput) urlInput.value = serverUrl;
+            let targetUrl = String(customUrl || state.serverUrl || getDefaultServerUrl()).trim().replace(/\/+$/, '');
+            if (/^https?:\/\/[^/]+:3000$/i.test(targetUrl) && !/localhost|127\.0\.0\.1/i.test(targetUrl)) {
+                targetUrl = targetUrl.replace(/:3000$/i, '');
             }
 
-            const name = ((nameInput?.value || '').trim()) || 'Oyuncu';
+            state.serverUrl = targetUrl;
+            saveMetaToDevice('serverUrl', targetUrl);
+
+            const urlField = document.getElementById('server-url-input');
+            if (urlField) urlField.value = targetUrl;
 
             if (socket) {
                 socket.removeAllListeners();
@@ -265,226 +891,253 @@
                 socket = null;
             }
 
-            setStatus('Sunucuya bağlanılıyor (ücretsiz sunucu uykudaysa 30 sn sürebilir)...');
+            showToast('Sunucuya bağlanılıyor...', 'info');
 
-            const s = io(serverUrl, {
+            const s = io(targetUrl, {
                 transports: ['polling', 'websocket'],
-                timeout: 25000
+                timeout: 20000
             });
             socket = s;
 
-            const failTimer = setTimeout(() => {
-                setStatus('');
-                showToast('Sunucuya bağlanılamadı. Adresi ve sunucu durumunu kontrol et.', 'error');
-            }, 26000);
-
             s.on('connect', () => {
-                clearTimeout(failTimer);
-                setStatus('Sahneye ekleniyor...');
-                s.emit('join_game', { name, color: selectedColor });
+                isConnectedToServer = true;
+                updateConnectionBadge();
+                showToast('Sunucuya bağlandı! Canlı mesajlaşma aktif.', 'success');
+
+                // Mevcut tüm odalara katıl
+                state.chats.forEach((c) => {
+                    if (c.roomCode) {
+                        s.emit('join_room', { roomCode: c.roomCode, senderName: state.myName });
+                    }
+                });
             });
 
-            s.on('joined_ok', (data) => {
-                myId = data.yourId;
-                if (data.arena) arena = data.arena;
-                players = Array.isArray(data.players) ? data.players : [];
+            s.on('chat_message', async (incoming) => {
+                if (!incoming || !incoming.text) return;
+                // Kendi gönderdiğimiz mesaj tekrar gelirse çift eklemeyi önle
+                if (incoming.id && s.id && incoming.senderId === s.id) return;
 
-                setStatus('');
-                document.getElementById('join-screen')?.classList.add('hidden');
-                document.getElementById('arena-screen')?.classList.remove('hidden');
-                document.getElementById('player-count').textContent = String(players.length);
+                const roomCode = incoming.roomCode || 'genel-oda';
+                let targetChat = state.chats.find((c) => c.roomCode === roomCode);
 
-                resizeCanvas();
-                showToast('Sahneye yuvarlak top olarak eklendin!', 'success');
-            });
+                if (!targetChat) {
+                    targetChat = {
+                        id: `chat_${roomCode}`,
+                        title: incoming.senderName ? `${incoming.senderName} (${roomCode})` : roomCode,
+                        roomCode,
+                        avatarColor: pickAvatarColor(roomCode),
+                        lastMessage: incoming.text,
+                        lastTimestamp: incoming.timestamp || Date.now()
+                    };
+                    state.chats.push(targetChat);
+                    await saveChatToDevice(targetChat);
+                }
 
-            s.on('players_update', (list) => {
-                players = Array.isArray(list) ? list : [];
-                const countEl = document.getElementById('player-count');
-                if (countEl) countEl.textContent = String(players.length);
-            });
+                const existingList = state.messagesByChat.get(targetChat.id) || [];
+                if (incoming.id && existingList.some((m) => m.id === incoming.id)) return;
 
-            s.on('connect_error', (err) => {
-                clearTimeout(failTimer);
-                setStatus('');
-                showToast(`Bağlantı hatası: ${err?.message || 'Sunucuya ulaşılamadı'}`, 'error');
+                const ts = incoming.timestamp || Date.now();
+                const savedMsg = {
+                    id: incoming.id || `srv_${ts}_${Math.random().toString(36).slice(2, 7)}`,
+                    chatId: targetChat.id,
+                    roomCode,
+                    senderId: incoming.senderId || 'remote',
+                    senderName: incoming.senderName || 'Kişi',
+                    fromSelf: false,
+                    text: String(incoming.text),
+                    timestamp: ts,
+                    status: 'read'
+                };
+
+                targetChat.lastMessage = savedMsg.text;
+                targetChat.lastTimestamp = ts;
+
+                await saveMessageToDevice(savedMsg);
+                await saveChatToDevice(targetChat);
+
+                renderChatList();
+                if (state.activeChatId === targetChat.id) {
+                    renderActiveChatMessages();
+                }
             });
 
             s.on('disconnect', () => {
-                myId = null;
-                lastSentInput = '';
-                document.getElementById('arena-screen')?.classList.add('hidden');
-                document.getElementById('join-screen')?.classList.remove('hidden');
+                isConnectedToServer = false;
+                updateConnectionBadge();
+            });
+
+            s.on('connect_error', () => {
+                isConnectedToServer = false;
+                updateConnectionBadge();
+                showToast('Sunucuya ulaşılamadı; cihazdaki kayıtlı mesajlar görünmeye devam eder.', 'error');
             });
         }
 
-        function leaveArena() {
-            input.up = false;
-            input.down = false;
-            input.left = false;
-            input.right = false;
-            lastSentInput = '';
-
+        function disconnectServer() {
             if (socket) {
                 socket.disconnect();
                 socket = null;
             }
-            myId = null;
-            players = [];
-
-            document.getElementById('arena-screen')?.classList.add('hidden');
-            document.getElementById('join-screen')?.classList.remove('hidden');
+            isConnectedToServer = false;
+            updateConnectionBadge();
+            showToast('Sunucu bağlantısı kesildi.', 'info');
         }
 
-        function renderLoop() {
-            const canvas = document.getElementById('game-canvas');
-            if (canvas) {
-                const ctx = canvas.getContext('2d');
-                if (ctx) {
-                    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-                    const viewW = canvas.width / dpr;
-                    const viewH = canvas.height / dpr;
-
-                    ctx.save();
-                    ctx.scale(dpr, dpr);
-                    ctx.clearRect(0, 0, viewW, viewH);
-
-                    // Sahneyi ekrana sığdırarak ortala
-                    const scale = Math.min((viewW - 24) / arena.width, (viewH - 24) / arena.height);
-                    const drawW = arena.width * scale;
-                    const drawH = arena.height * scale;
-                    const offsetX = (viewW - drawW) / 2;
-                    const offsetY = (viewH - drawH) / 2;
-
-                    ctx.translate(offsetX, offsetY);
-                    ctx.scale(scale, scale);
-
-                    // Sahne zemini
-                    ctx.fillStyle = '#0f172a';
-                    ctx.fillRect(0, 0, arena.width, arena.height);
-
-                    // Hafif ızgara çizgileri
-                    ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
-                    ctx.lineWidth = 1;
-                    for (let x = 0; x <= arena.width; x += 60) {
-                        ctx.beginPath();
-                        ctx.moveTo(x, 0);
-                        ctx.lineTo(x, arena.height);
-                        ctx.stroke();
-                    }
-                    for (let y = 0; y <= arena.height; y += 60) {
-                        ctx.beginPath();
-                        ctx.moveTo(0, y);
-                        ctx.lineTo(arena.width, y);
-                        ctx.stroke();
-                    }
-
-                    // Sahne sınırı
-                    ctx.strokeStyle = '#38bdf8';
-                    ctx.lineWidth = 4;
-                    ctx.strokeRect(0, 0, arena.width, arena.height);
-
-                    // Yuvarlak topları çiz
-                    players.forEach((p) => {
-                        ctx.save();
-                        ctx.beginPath();
-                        ctx.arc(p.x, p.y, p.radius || 22, 0, Math.PI * 2);
-                        ctx.fillStyle = p.color || '#38bdf8';
-                        ctx.fill();
-
-                        if (p.id === myId) {
-                            ctx.lineWidth = 3.5;
-                            ctx.strokeStyle = '#ffffff';
-                            ctx.stroke();
-                        }
-
-                        // İsim etiketi
-                        ctx.font = 'bold 14px Inter, sans-serif';
-                        ctx.textAlign = 'center';
-                        ctx.fillStyle = '#f8fafc';
-                        ctx.fillText(p.id === myId ? `${p.name} (Sen)` : p.name, p.x, p.y - (p.radius || 22) - 10);
-                        ctx.restore();
-                    });
-
-                    ctx.restore();
-                }
-            }
-
-            requestAnimationFrame(renderLoop);
-        }
-
-        function bindEvents() {
-            const urlInput = document.getElementById('server-url');
-            if (urlInput && !urlInput.value) {
-                urlInput.value = getDefaultServerUrl();
-            }
-
-            document.getElementById('btn-join')?.addEventListener('click', connectAndJoin);
-            document.getElementById('btn-leave')?.addEventListener('click', leaveArena);
-
-            window.addEventListener('keydown', (e) => {
-                if (document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) {
-                    return;
-                }
-                if (e.code === 'ArrowUp' || e.code === 'KeyW') {
-                    e.preventDefault();
-                    setDirection('up', true);
-                }
-                if (e.code === 'ArrowDown' || e.code === 'KeyS') {
-                    e.preventDefault();
-                    setDirection('down', true);
-                }
-                if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
-                    e.preventDefault();
-                    setDirection('left', true);
-                }
-                if (e.code === 'ArrowRight' || e.code === 'KeyD') {
-                    e.preventDefault();
-                    setDirection('right', true);
-                }
+        // =========================================================================
+        // 5. OLAY DİNLEYİCİLERİ VE BAŞLATMA
+        // =========================================================================
+        function bindUIEvents() {
+            // Arama
+            document.getElementById('search-input')?.addEventListener('input', (e) => {
+                state.searchQuery = e.target.value || '';
+                renderChatList();
             });
 
-            window.addEventListener('keyup', (e) => {
-                if (e.code === 'ArrowUp' || e.code === 'KeyW') setDirection('up', false);
-                if (e.code === 'ArrowDown' || e.code === 'KeyS') setDirection('down', false);
-                if (e.code === 'ArrowLeft' || e.code === 'KeyA') setDirection('left', false);
-                if (e.code === 'ArrowRight' || e.code === 'KeyD') setDirection('right', false);
+            // Mobilde geri dönüş
+            document.getElementById('btn-back-mobile')?.addEventListener('click', () => {
+                document.getElementById('chat-panel')?.classList.add('hidden');
+                document.getElementById('chat-panel')?.classList.remove('flex');
+                document.getElementById('sidebar-panel')?.classList.remove('hidden');
             });
 
-            const bindPad = (btnId, dir) => {
-                const btn = document.getElementById(btnId);
-                if (!btn) return;
-                const down = (ev) => {
-                    ev.preventDefault();
-                    btn.classList.add('active');
-                    setDirection(dir, true);
-                };
-                const up = (ev) => {
-                    ev.preventDefault();
-                    btn.classList.remove('active');
-                    setDirection(dir, false);
-                };
-                btn.addEventListener('touchstart', down, { passive: false });
-                btn.addEventListener('touchend', up, { passive: false });
-                btn.addEventListener('touchcancel', up, { passive: false });
-                btn.addEventListener('mousedown', down);
-                btn.addEventListener('mouseup', up);
-                btn.addEventListener('mouseleave', up);
-            };
+            // Mesaj gönderme formu
+            document.getElementById('message-form')?.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const inputEl = document.getElementById('message-input');
+                if (!inputEl) return;
+                const val = inputEl.value;
+                inputEl.value = '';
+                await sendMessage(val);
+            });
 
-            bindPad('btn-up', 'up');
-            bindPad('btn-down', 'down');
-            bindPad('btn-left', 'left');
-            bindPad('btn-right', 'right');
+            // Emoji çubuğu
+            document.getElementById('btn-toggle-emoji')?.addEventListener('click', () => {
+                document.getElementById('emoji-bar')?.classList.toggle('hidden');
+            });
 
-            window.addEventListener('resize', resizeCanvas);
+            document.querySelectorAll('.emoji-item').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    const inputEl = document.getElementById('message-input');
+                    if (!inputEl) return;
+                    inputEl.value += btn.textContent;
+                    inputEl.focus();
+                });
+            });
+
+            // Aktif sohbeti temizle
+            document.getElementById('btn-clear-chat')?.addEventListener('click', async () => {
+                const chat = state.chats.find((c) => c.id === state.activeChatId);
+                if (!chat) return;
+                await clearChatMessagesOnDevice(chat.id);
+                chat.lastMessage = 'Mesajlar temizlendi';
+                chat.lastTimestamp = Date.now();
+                await saveChatToDevice(chat);
+                renderChatList();
+                renderActiveChatMessages();
+                showToast('Bu sohbetteki mesajlar cihazdan temizlendi.', 'info');
+            });
+
+            // Yeni sohbet modalı
+            const newChatModal = document.getElementById('new-chat-modal');
+            document.getElementById('btn-new-chat')?.addEventListener('click', () => {
+                newChatModal?.classList.remove('hidden');
+                document.getElementById('new-chat-name')?.focus();
+            });
+            document.getElementById('btn-cancel-new-chat')?.addEventListener('click', () => {
+                newChatModal?.classList.add('hidden');
+            });
+            document.getElementById('btn-create-new-chat')?.addEventListener('click', async () => {
+                const nameInput = document.getElementById('new-chat-name');
+                const roomInput = document.getElementById('new-chat-room');
+                await createNewChat(nameInput?.value, roomInput?.value);
+                if (nameInput) nameInput.value = '';
+                if (roomInput) roomInput.value = '';
+                newChatModal?.classList.add('hidden');
+            });
+
+            // Profil modalı
+            const profileModal = document.getElementById('profile-modal');
+            document.getElementById('btn-profile-modal')?.addEventListener('click', () => {
+                const inp = document.getElementById('profile-name-input');
+                if (inp) inp.value = state.myName;
+                profileModal?.classList.remove('hidden');
+                inp?.focus();
+            });
+            document.getElementById('btn-cancel-profile')?.addEventListener('click', () => {
+                profileModal?.classList.add('hidden');
+            });
+            document.getElementById('btn-save-profile')?.addEventListener('click', async () => {
+                const inp = document.getElementById('profile-name-input');
+                const newName = String(inp?.value || '').trim() || 'Ben';
+                state.myName = newName;
+                await saveMetaToDevice('myName', newName);
+                updateProfileUI();
+                profileModal?.classList.add('hidden');
+                showToast('Profil adın cihazda kaydedildi.', 'success');
+            });
+
+            // Sunucu modalı
+            const serverModal = document.getElementById('server-modal');
+            document.getElementById('btn-server-modal')?.addEventListener('click', () => {
+                const inp = document.getElementById('server-url-input');
+                if (inp) inp.value = state.serverUrl || getDefaultServerUrl();
+                serverModal?.classList.remove('hidden');
+            });
+            document.getElementById('btn-cancel-server')?.addEventListener('click', () => {
+                serverModal?.classList.add('hidden');
+            });
+            document.getElementById('btn-connect-server')?.addEventListener('click', () => {
+                const inp = document.getElementById('server-url-input');
+                serverModal?.classList.add('hidden');
+                connectServer(inp?.value);
+            });
+            document.getElementById('btn-disconnect-server')?.addEventListener('click', () => {
+                serverModal?.classList.add('hidden');
+                disconnectServer();
+            });
+
+            // Pencere boyutu değişiminde panel düzeni
+            window.addEventListener('resize', () => {
+                const sidebar = document.getElementById('sidebar-panel');
+                const chatPanel = document.getElementById('chat-panel');
+                if (window.innerWidth >= 768) {
+                    sidebar?.classList.remove('hidden');
+                    chatPanel?.classList.remove('hidden');
+                    chatPanel?.classList.add('flex');
+                }
+            });
         }
 
-        window.addEventListener('DOMContentLoaded', () => {
-            initColors();
-            bindEvents();
-            resizeCanvas();
-            requestAnimationFrame(renderLoop);
+        window.addEventListener('DOMContentLoaded', async () => {
+            dbInstance = await openDeviceDatabase();
+            const loaded = await loadAllFromDevice();
+
+            state.chats = loaded.chats || [];
+            state.messagesByChat = loaded.messagesByChat || new Map();
+
+            const savedName = loaded.meta?.get('myName');
+            if (savedName) state.myName = savedName;
+
+            const savedServerUrl = loaded.meta?.get('serverUrl');
+            state.serverUrl = savedServerUrl || getDefaultServerUrl();
+
+            await ensureDefaultChats();
+            updateProfileUI();
+            updateConnectionBadge();
+            renderChatList();
+
+            const savedActiveId = loaded.meta?.get('activeChatId');
+            if (savedActiveId && state.chats.some((c) => c.id === savedActiveId)) {
+                state.activeChatId = savedActiveId;
+                renderActiveChatMessages();
+            }
+
+            bindUIEvents();
+
+            // Eğer HTTP/HTTPS üzerinden bir sunucuda açıldıysa otomatik olarak canlı bağlantıyı dene
+            if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+                connectServer(state.serverUrl);
+            }
         });
     </script>
 </body>
