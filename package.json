@@ -1,13 +1,13 @@
 {
-  "name": "top-arenasi-server",
-  "version": "1.0.0",
-  "description": "Yuvarlak top cok oyunculu sunucu",
-  "main": "server.js",
-  "scripts": {
-    "start": "node server.js"
-  },
-  "dependencies": {
-    "express": "^4.19.2",
-    "socket.io": "^4.7.5"
-  }
+"name": "cihaz-kayitli-mesajlasma",
+"version": "1.0.0",
+"description": "Cihazda kalici kayitli ve Socket.IO destekli mesajlasma uygulamasi",
+"main": "server.js",
+"scripts": {
+"start": "node server.js"
+},
+"dependencies": {
+"express": "^4.19.2",
+"socket.io": "^4.7.5"
+}
 }
